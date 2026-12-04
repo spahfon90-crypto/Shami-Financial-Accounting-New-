@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'Shami-Financial-Accounting-APK(3).zip'
+      - 'Shami-Financial-Accounting-Android-v16.zip'
       - '.github/workflows/build-apk.yml'
 
 jobs:
@@ -30,13 +30,23 @@ jobs:
       - name: Extract Android project
         run: |
           mkdir -p project
-          unzip -q 'Shami-Financial-Accounting-APK(3).zip' -d project
+          unzip -q 'Shami-Financial-Accounting-Android-v16.zip' -d project
+
           PROJECT_DIR="$(dirname "$(find "$GITHUB_WORKSPACE/project" -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)")"
-          if [ -z "$PROJECT_DIR" ] || [ "$PROJECT_DIR" = "." ]; then
-            echo "Android project files were not found"
+
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
+            echo "Android app/build.gradle was not found"
             exit 1
           fi
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Set application version 16
+        run: |
+          cd "$PROJECT_DIR"
+          sed -i "s/versionCode [0-9]*/versionCode 16/" app/build.gradle
+          sed -i "s/versionName '[^']*'/versionName '16.0'/" app/build.gradle
+          grep -E 'versionCode|versionName' app/build.gradle
 
       - name: Build APK
         run: |
@@ -51,6 +61,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Shami-Financial-Accounting-APK
+          name: Shami-Financial-Accounting-APK-v16
           path: '**/build/outputs/apk/debug/*.apk'
           if-no-files-found: error
