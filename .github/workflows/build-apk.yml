@@ -28,29 +28,75 @@ jobs:
           gradle-version: '8.9'
 
       - name: Extract Android project
+        shell: bash
         run: |
           mkdir -p project
           unzip -q 'Shami-Financial-Accounting-Android-v16.zip' -d project
 
-          PROJECT_DIR="$(dirname "$(find "$GITHUB_WORKSPACE/project" -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)")"
+          SETTINGS_FILE=$(find "$GITHUB_WORKSPACE/project" -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
 
-          if [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
-            echo "Android app/build.gradle was not found"
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "ERROR: Gradle settings file not found"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+
+          if [ -f "$PROJECT_DIR/app/build.gradle" ]; then
+            APP_FILE="$PROJECT_DIR/app/build.gradle"
+          elif [ -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
+            APP_FILE="$PROJECT_DIR/app/build.gradle.kts"
+          else
+            echo "ERROR: App Gradle file not found"
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "APP_FILE=$APP_FILE" >> "$GITHUB_ENV"
+
+          echo "Project found: $PROJECT_DIR"
+          echo "App file: $APP_FILE"
 
       - name: Set application version 16
+        shell: bash
         run: |
-          cd "$PROJECT_DIR"
-          sed -i "s/versionCode [0-9]*/versionCode 16/" app/build.gradle
-          sed -i "s/versionName '[^']*'/versionName '16.0'/" app/build.gradle
-          grep -E 'versionCode|versionName' app/build.gradle
+          python3 - <<'PY'
+          import os
+          import re
+          import sys
+
+          path = os.environ["APP_FILE"]
+
+          with open(path, "r", encoding="utf-8") as f:
+              content = f.read()
+
+          content, code_count = re.subn(
+              r'(?m)^(\s*versionCode\s*=?\s*)\d+',
+              r'\g<1>16',
+              content
+          )
+
+          content, name_count = re.subn(
+              r'''(?m)^(\s*versionName\s*=?\s*)["'][^"']*["']''',
+              r"\g<1>'16.0'",
+              content
+          )
+
+          if code_count != 1 or name_count != 1:
+              print("ERROR: Could not safely update versionCode/versionName")
+              sys.exit(1)
+
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(content)
+
+          print("Version updated successfully: 16.0")
+          PY
 
       - name: Build APK
+        shell: bash
         run: |
           cd "$PROJECT_DIR"
+
           if [ -f gradlew ]; then
             chmod +x gradlew
             ./gradlew assembleDebug
@@ -58,9 +104,23 @@ jobs:
             gradle assembleDebug
           fi
 
+      - name: Verify APK
+        shell: bash
+        run: |
+          APK=$(find "$PROJECT_DIR" -type f -path '*/build/outputs/apk/debug/*.apk' -print -quit)
+
+          if [ -z "$APK" ]; then
+            echo "ERROR: APK was not generated"
+            exit 1
+          fi
+
+          echo "APK successfully generated:"
+          ls -lh "$APK"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Shami-Financial-Accounting-APK-v16
           path: '**/build/outputs/apk/debug/*.apk'
           if-no-files-found: error
+          retention-days: 30
