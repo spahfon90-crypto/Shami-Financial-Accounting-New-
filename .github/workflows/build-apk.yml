@@ -66,6 +66,7 @@ jobs:
           import sys
 
           path = os.environ["APP_FILE"]
+          is_kotlin = path.endswith(".kts")
 
           with open(path, "r", encoding="utf-8") as f:
               content = f.read()
@@ -76,9 +77,11 @@ jobs:
               content
           )
 
+          version_value = '"16.0"' if is_kotlin else "'16.0'"
+
           content, name_count = re.subn(
               r'''(?m)^(\s*versionName\s*=?\s*)["'][^"']*["']''',
-              r"\g<1>'16.0'",
+              lambda m: m.group(1) + version_value,
               content
           )
 
@@ -121,6 +124,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Shami-Financial-Accounting-APK-v16
-          path: '**/build/outputs/apk/debug/*.apk'
+          path: 'project/**/build/outputs/apk/debug/*.apk'
           if-no-files-found: error
           retention-days: 30
